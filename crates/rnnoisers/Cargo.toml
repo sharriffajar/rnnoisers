@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Pure-Rust Audio Restoration & Drop-In libbs2b.so.0 / RNNoise"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Pure-Rust audio restoration toolkit: drop-in libbs2b.so.0 crossfeed and Bark-scale speech denoising"
 
 [dependencies]
 rnnoisers-core.workspace = true

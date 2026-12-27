@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "C ABI layer (libbs2b.so.0) for rnnoisers"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Drop-in libbs2b.so.0 C ABI layer for rnnoisers (41 locked bs2b_* symbols)"
 
 [lib]
 name = "bs2b"
