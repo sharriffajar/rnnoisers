@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-abi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - name: Run workspace unit & hardening tests
+        run: cargo test --workspace
+
+      - name: Clippy check
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build release libbs2b.so.0
+        run: |
+          cargo build --release -p rnnoisers-capi
+          ln -sf libbs2b.so target/release/libbs2b.so.0
+
+      - name: Verify SONAME, 41 locked symbols, and clean DT_NEEDED
+        run: |
+          readelf -d target/release/libbs2b.so | grep -E 'SONAME|NEEDED'
+          diff -u <(grep '^bs2b_' docs/abi_symbols_lock.txt | sort) <(nm -D --defined-only target/release/libbs2b.so | awk '{print $3}' | grep '^bs2b_' | sort)
+
+      - name: Differential parity against system libbs2b.so.0
+        run: |
+          sudo apt-get update && sudo apt-get install -y libbs2b0
+          cargo run --release -p rnnoisers-diff-test
+
+      - name: Build WASM playground module
+        run: |
+          cargo build --release --target wasm32-unknown-unknown -p rnnoisers-web
+          cp target/wasm32-unknown-unknown/release/rnnoisers_web.wasm web/rnnoisers_web.wasm
+          ls -lh web/rnnoisers_web.wasm

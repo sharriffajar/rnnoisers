@@ -7,6 +7,7 @@ rust-version.workspace = true
 description = "C ABI layer (libbs2b.so.0) for rnnoisers"
 
 [lib]
+name = "bs2b"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

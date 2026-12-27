@@ -5,6 +5,7 @@ members = [
     "crates/rnnoisers-core",
     "crates/rnnoisers-capi",
     "crates/rnnoisers-diff-test",
+    "crates/rnnoisers-web",
 ]
 
 [workspace.package]

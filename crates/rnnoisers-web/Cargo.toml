@@ -1,0 +1,13 @@
+[package]
+name = "rnnoisers-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Zero-dependency WASM audio restoration playground bindings for rnnoisers"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rnnoisers-core.workspace = true

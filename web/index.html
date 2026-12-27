@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>rnnoisers Studio | Pure-Rust bs2b &amp; Speech Denoising (WASM)</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div>
+        <div class="eyebrow">NVM LAB / FLT-AUDIO-RESTORE</div>
+        <h1>rnnoisers</h1>
+        <p class="subtitle">Pure-Rust Bauer stereophonic-to-binaural crossfeed (<code>libbs2b.so.0</code>) and Bark-scale speech denoising running client-side in WebAssembly.</p>
+      </div>
+      <div class="badge" id="wasm-status">Loading WASM...</div>
+    </header>
+
+    <main class="grid">
+      <section class="panel">
+        <h2>Audio Source</h2>
+        <div class="row">
+          <button id="btn-gen-speech" class="btn active">Synthetic Speech + Noise</button>
+          <button id="btn-gen-stereo" class="btn">Hard-Panned Stereo</button>
+          <label class="btn file-btn">
+            Load Audio File
+            <input type="file" id="file-input" accept="audio/*" hidden>
+          </label>
+        </div>
+        <div class="meta" id="source-meta">Source: Synthetic speech-like harmonics + broadband hiss (48 kHz stereo)</div>
+        <div class="controls-bar">
+          <button id="btn-play" class="btn primary">Play Processed</button>
+          <button id="btn-play-raw" class="btn">Play Original</button>
+          <button id="btn-stop" class="btn">Stop</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Crossfeed (bs2b)</h2>
+        <div class="field">
+          <label for="bs2b-preset">Preset</label>
+          <select id="bs2b-preset">
+            <option value="0">Off (Bypass)</option>
+            <option value="1" selected>Default (700 Hz, 4.5 dB)</option>
+            <option value="2">CMoy (700 Hz, 6.0 dB)</option>
+            <option value="3">J. Meier (650 Hz, 9.5 dB)</option>
+            <option value="4">Custom</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bs2b-fcut">Cutoff <span id="val-fcut">700 Hz</span></label>
+          <input type="range" id="bs2b-fcut" min="300" max="2000" step="10" value="700">
+        </div>
+        <div class="field">
+          <label for="bs2b-feed">Feed <span id="val-feed">4.5 dB</span></label>
+          <input type="range" id="bs2b-feed" min="10" max="150" step="1" value="45">
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Speech Denoiser (af_arnndn)</h2>
+        <div class="field toggle-row">
+          <label for="denoise-enabled">Enable Bark-scale Denoiser</label>
+          <input type="checkbox" id="denoise-enabled" checked>
+        </div>
+        <div class="field">
+          <label for="denoise-strength">Strength <span id="val-strength">85%</span></label>
+          <input type="range" id="denoise-strength" min="0" max="100" step="1" value="85">
+        </div>
+        <div class="field">
+          <label for="denoise-floor">Noise Floor <span id="val-floor">-24 dB</span></label>
+          <input type="range" id="denoise-floor" min="-48" max="-6" step="1" value="-24">
+        </div>
+        <div class="stats-row">
+          <span>Peak VAD: <strong id="stat-vad">--</strong></span>
+          <span>WASM Time: <strong id="stat-time">--</strong></span>
+        </div>
+      </section>
+
+      <section class="panel wide">
+        <div class="canvas-head">
+          <h2>Waveform Comparison</h2>
+          <div class="legend">
+            <span class="dot raw"></span> Original
+            <span class="dot proc"></span> Processed
+          </div>
+        </div>
+        <canvas id="wave-canvas" width="960" height="200"></canvas>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>MIT / Apache-2.0</span>
+      <span>Zero external Rust crates</span>
+      <span>100% client-side processing</span>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

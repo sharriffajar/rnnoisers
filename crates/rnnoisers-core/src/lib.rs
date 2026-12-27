@@ -3,6 +3,19 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bs2b;
+pub mod denoise;
+
+pub use bs2b::{
+    Bs2b, Level, BS2B_CMOY_CLEVEL, BS2B_DEFAULT_CLEVEL, BS2B_DEFAULT_SRATE, BS2B_JMEIER_CLEVEL,
+    BS2B_MAXFCUT, BS2B_MAXFEED, BS2B_MAXSRATE, BS2B_MINFCUT, BS2B_MINFEED, BS2B_MINSRATE,
+    BS2B_VERSION_INT, BS2B_VERSION_STR,
+};
+pub use denoise::{
+    DenoiserConfig, FrameStats, SpeechDenoiser, DENOISE_BANDS, DENOISE_BINS, DENOISE_FFT_SIZE,
+    DENOISE_FRAME_SIZE, DENOISE_WINDOW_SIZE,
+};
+
 /// Crate version string.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
