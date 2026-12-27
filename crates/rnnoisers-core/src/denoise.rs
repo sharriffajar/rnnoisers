@@ -234,7 +234,7 @@ impl SpeechDenoiser {
         }
 
         // Forward FFT.
-        self.fft_in_place(false);
+        self.fft_inner::<false>();
 
         // Compute Bark band energies.
         let mut band_energy = [0.0_f32; DENOISE_BANDS];
@@ -342,7 +342,7 @@ impl SpeechDenoiser {
         }
 
         // Inverse FFT.
-        self.fft_in_place(true);
+        self.fft_inner::<true>();
 
         // Windowed overlap-add synthesis.
         for i in 0..DENOISE_WINDOW_SIZE {
@@ -385,8 +385,9 @@ impl SpeechDenoiser {
         last
     }
 
-    /// Iterative in-place Cooley-Tukey radix-2 FFT.
-    fn fft_in_place(&mut self, inverse: bool) {
+    /// Iterative in-place Cooley-Tukey radix-2 FFT specialized on direction
+    /// with slice-split butterfly loops to eliminate inner-loop branches and bounds checks.
+    fn fft_inner<const INVERSE: bool>(&mut self) {
         let n = DENOISE_FFT_SIZE;
         for i in 0..n {
             let j = self.bitrev[i] as usize;
@@ -396,41 +397,47 @@ impl SpeechDenoiser {
             }
         }
 
+        let tw_re = &self.twiddle_re;
+        let tw_im = &self.twiddle_im;
         let mut size = 2;
         while size <= n {
             let half = size / 2;
             let step = n / size;
-            let mut start = 0;
-            while start < n {
+            for (re_chunk, im_chunk) in self
+                .fft_re
+                .chunks_exact_mut(size)
+                .zip(self.fft_im.chunks_exact_mut(size))
+            {
+                let (re_even, re_odd) = re_chunk.split_at_mut(half);
+                let (im_even, im_odd) = im_chunk.split_at_mut(half);
+                let mut tw_idx = 0;
                 for k in 0..half {
-                    let tw_idx = k * step;
-                    let wr = self.twiddle_re[tw_idx];
-                    let wi = if inverse {
-                        -self.twiddle_im[tw_idx]
-                    } else {
-                        self.twiddle_im[tw_idx]
-                    };
-                    let idx_even = start + k;
-                    let idx_odd = idx_even + half;
+                    let wr = tw_re[tw_idx];
+                    let wi = if INVERSE { -tw_im[tw_idx] } else { tw_im[tw_idx] };
+                    tw_idx += step;
 
-                    let tr = wr * self.fft_re[idx_odd] - wi * self.fft_im[idx_odd];
-                    let ti = wr * self.fft_im[idx_odd] + wi * self.fft_re[idx_odd];
+                    let er = re_even[k];
+                    let ei = im_even[k];
+                    let or = re_odd[k];
+                    let oi = im_odd[k];
 
-                    self.fft_re[idx_odd] = self.fft_re[idx_even] - tr;
-                    self.fft_im[idx_odd] = self.fft_im[idx_even] - ti;
-                    self.fft_re[idx_even] += tr;
-                    self.fft_im[idx_even] += ti;
+                    let tr = wr * or - wi * oi;
+                    let ti = wr * oi + wi * or;
+
+                    re_odd[k] = er - tr;
+                    im_odd[k] = ei - ti;
+                    re_even[k] = er + tr;
+                    im_even[k] = ei + ti;
                 }
-                start += size;
             }
-            size *= 2;
+            size <<= 1;
         }
 
-        if inverse {
+        if INVERSE {
             let inv_n = 1.0 / (n as f32);
-            for i in 0..n {
-                self.fft_re[i] *= inv_n;
-                self.fft_im[i] *= inv_n;
+            for (r, im) in self.fft_re.iter_mut().zip(self.fft_im.iter_mut()) {
+                *r *= inv_n;
+                *im *= inv_n;
             }
         }
     }

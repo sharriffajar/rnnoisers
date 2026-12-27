@@ -30,9 +30,17 @@ Tested against system `/lib/x86_64-linux-gnu/libbs2b.so.0` (version `3.1.0`, `0x
   - `s16`: **0 LSB** max diff
   - `u8`: **1 LSB** max diff
 - **Throughput** (10s stereo `f32` @ 44.1 kHz):
-  - `libbs2b` C: `5.077 ms` (`1969.8x` realtime)
-  - `rnnoisers` Rust: `1.860 ms` (`5375.3x` realtime, **2.73x faster**)
-- **Live FFmpeg `LD_PRELOAD` smoke test** (`-af bs2b=profile=cmoy`): **bit-exact SHA-256 match** (`ca0ab2f8ea86fbcfb9d5eea5299ac92893f06e0415df45d38e9ff0ce6d45ddd6`).
+  - `libbs2b` C: `5.382 ms` (`1858.1x` realtime)
+  - `rnnoisers` Rust (with unit-range clamping matching `libbs2b`): `2.390 ms` (`4183.9x` realtime, **2.25x faster**)
+- **Real-world corpus FFmpeg `LD_PRELOAD` matrix** (`./scripts/run_corpus_test.sh`, 12/12 bit-exact SHA-256 matches):
+  - `speech_44k_stereo.wav` (44.1 kHz, 2ch, 5.0s): `default`, `cmoy`, `jmeier` bit-exact
+  - `demo_mixed_44k.wav` (44.1 kHz, 2ch, 5.0s): `default`, `cmoy`, `jmeier` bit-exact
+  - `car-horn.wav` (48 kHz, 1ch, 5.89s): `default`, `cmoy`, `jmeier` bit-exact
+  - `test.mp3` (44.1 kHz, 1ch, 10.03s, hot peaks > 0 dBFS): `default`, `cmoy`, `jmeier` bit-exact (fixed missing `[-1.0, 1.0]` clamp caught by this file)
+- **Real-speech Bark/ERB denoiser benchmark** (`speech_44k_stereo.wav` decoded to 48 kHz mono + white noise):
+  - 0 dB input SNR -> **7.57 dB** (`+7.58 dB`), `26.37 ms` (`189.6x` RT)
+  - 5 dB input SNR -> **10.45 dB** (`+5.46 dB`), `25.49 ms` (`196.2x` RT)
+  - 10 dB input SNR -> **12.16 dB** (`+2.16 dB`), `26.50 ms` (`188.7x` RT)
 - **Clean `DT_NEEDED`**: `libgcc_s.so.1`, `libm.so.6`, `libc.so.6`, `ld-linux-x86-64.so.2`.
 
 ## Quick Check

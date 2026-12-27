@@ -281,13 +281,31 @@ impl Bs2b {
         (hi0 + lo1, hi1 + lo0)
     }
 
-    /// Processes interleaved stereo `f64` samples in-place.
+    /// Processes interleaved stereo `f64` samples in-place, clamping outputs to `[-1.0, 1.0]`
+    /// to match `libbs2b`.
     pub fn cross_feed_d(&mut self, samples: &mut [f64]) {
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
         for frame in samples.chunks_exact_mut(2) {
-            let (l, r) = self.process_sample(frame[0], frame[1]);
-            frame[0] = l;
-            frame[1] = r;
+            let l = frame[0];
+            let r = frame[1];
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            frame[0] = (hi0 + lo1).clamp(-1.0, 1.0);
+            frame[1] = (hi1 + lo0).clamp(-1.0, 1.0);
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
     /// Processes interleaved stereo `f64` samples stored in big-endian bytes.
@@ -296,8 +314,8 @@ impl Bs2b {
             let l_in = f64::from_be_bytes(frame[0..8].try_into().unwrap());
             let r_in = f64::from_be_bytes(frame[8..16].try_into().unwrap());
             let (l_out, r_out) = self.process_sample(l_in, r_in);
-            frame[0..8].copy_from_slice(&l_out.to_be_bytes());
-            frame[8..16].copy_from_slice(&r_out.to_be_bytes());
+            frame[0..8].copy_from_slice(&l_out.clamp(-1.0, 1.0).to_be_bytes());
+            frame[8..16].copy_from_slice(&r_out.clamp(-1.0, 1.0).to_be_bytes());
         }
     }
 
@@ -307,18 +325,36 @@ impl Bs2b {
             let l_in = f64::from_le_bytes(frame[0..8].try_into().unwrap());
             let r_in = f64::from_le_bytes(frame[8..16].try_into().unwrap());
             let (l_out, r_out) = self.process_sample(l_in, r_in);
-            frame[0..8].copy_from_slice(&l_out.to_le_bytes());
-            frame[8..16].copy_from_slice(&r_out.to_le_bytes());
+            frame[0..8].copy_from_slice(&l_out.clamp(-1.0, 1.0).to_le_bytes());
+            frame[8..16].copy_from_slice(&r_out.clamp(-1.0, 1.0).to_le_bytes());
         }
     }
 
-    /// Processes interleaved stereo `f32` samples in-place.
+    /// Processes interleaved stereo `f32` samples in-place, clamping outputs to `[-1.0, 1.0]`
+    /// to match `libbs2b`.
     pub fn cross_feed_f(&mut self, samples: &mut [f32]) {
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
         for frame in samples.chunks_exact_mut(2) {
-            let (l, r) = self.process_sample(frame[0] as f64, frame[1] as f64);
-            frame[0] = l as f32;
-            frame[1] = r as f32;
+            let l = frame[0] as f64;
+            let r = frame[1] as f64;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            frame[0] = (hi0 + lo1).clamp(-1.0, 1.0) as f32;
+            frame[1] = (hi1 + lo0).clamp(-1.0, 1.0) as f32;
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
     /// Processes interleaved stereo `f32` samples stored in big-endian bytes.
@@ -327,8 +363,8 @@ impl Bs2b {
             let l_in = f32::from_be_bytes(frame[0..4].try_into().unwrap()) as f64;
             let r_in = f32::from_be_bytes(frame[4..8].try_into().unwrap()) as f64;
             let (l_out, r_out) = self.process_sample(l_in, r_in);
-            frame[0..4].copy_from_slice(&(l_out as f32).to_be_bytes());
-            frame[4..8].copy_from_slice(&(r_out as f32).to_be_bytes());
+            frame[0..4].copy_from_slice(&(l_out.clamp(-1.0, 1.0) as f32).to_be_bytes());
+            frame[4..8].copy_from_slice(&(r_out.clamp(-1.0, 1.0) as f32).to_be_bytes());
         }
     }
 
@@ -338,39 +374,87 @@ impl Bs2b {
             let l_in = f32::from_le_bytes(frame[0..4].try_into().unwrap()) as f64;
             let r_in = f32::from_le_bytes(frame[4..8].try_into().unwrap()) as f64;
             let (l_out, r_out) = self.process_sample(l_in, r_in);
-            frame[0..4].copy_from_slice(&(l_out as f32).to_le_bytes());
-            frame[4..8].copy_from_slice(&(r_out as f32).to_le_bytes());
+            frame[0..4].copy_from_slice(&(l_out.clamp(-1.0, 1.0) as f32).to_le_bytes());
+            frame[4..8].copy_from_slice(&(r_out.clamp(-1.0, 1.0) as f32).to_le_bytes());
         }
     }
 
-    /// Processes planar stereo `f64` buffers in-place.
+    /// Processes planar stereo `f64` buffers in-place, clamping outputs to `[-1.0, 1.0]`.
     pub fn cross_feed_planar_f64(&mut self, left: &mut [f64], right: &mut [f64]) {
-        let len = left.len().min(right.len());
-        for i in 0..len {
-            let (l, r) = self.process_sample(left[i], right[i]);
-            left[i] = l;
-            right[i] = r;
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let l = *l_slot;
+            let r = *r_slot;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            *l_slot = (hi0 + lo1).clamp(-1.0, 1.0);
+            *r_slot = (hi1 + lo0).clamp(-1.0, 1.0);
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
-    /// Processes planar stereo `f32` buffers in-place.
+    /// Processes planar stereo `f32` buffers in-place, clamping outputs to `[-1.0, 1.0]`.
     pub fn cross_feed_planar_f32(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let len = left.len().min(right.len());
-        for i in 0..len {
-            let (l, r) = self.process_sample(left[i] as f64, right[i] as f64);
-            left[i] = l as f32;
-            right[i] = r as f32;
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let l = *l_slot as f64;
+            let r = *r_slot as f64;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            *l_slot = (hi0 + lo1).clamp(-1.0, 1.0) as f32;
+            *r_slot = (hi1 + lo0).clamp(-1.0, 1.0) as f32;
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
     /// Processes interleaved stereo signed 32-bit PCM samples in-place.
     pub fn cross_feed_s32(&mut self, samples: &mut [i32]) {
-        const SCALE: f64 = 2_147_483_647.0;
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
         for frame in samples.chunks_exact_mut(2) {
-            let (l, r) = self.process_sample(frame[0] as f64, frame[1] as f64);
-            frame[0] = clamp_i32(l, -2_147_483_648.0, SCALE);
-            frame[1] = clamp_i32(r, -2_147_483_648.0, SCALE);
+            let l = frame[0] as f64;
+            let r = frame[1] as f64;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            frame[0] = clamp_i32(hi0 + lo1, -2_147_483_648.0, 2_147_483_647.0);
+            frame[1] = clamp_i32(hi1 + lo0, -2_147_483_648.0, 2_147_483_647.0);
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
     /// Processes interleaved stereo unsigned 32-bit PCM samples in-place.
@@ -497,11 +581,28 @@ impl Bs2b {
 
     /// Processes interleaved stereo signed 16-bit PCM samples in-place.
     pub fn cross_feed_s16(&mut self, samples: &mut [i16]) {
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
         for frame in samples.chunks_exact_mut(2) {
-            let (l, r) = self.process_sample(frame[0] as f64, frame[1] as f64);
-            frame[0] = clamp_i32(l, -32_768.0, 32_767.0) as i16;
-            frame[1] = clamp_i32(r, -32_768.0, 32_767.0) as i16;
+            let l = frame[0] as f64;
+            let r = frame[1] as f64;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            frame[0] = clamp_i32(hi0 + lo1, -32_768.0, 32_767.0) as i16;
+            frame[1] = clamp_i32(hi1 + lo0, -32_768.0, 32_767.0) as i16;
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
     /// Processes interleaved stereo unsigned 16-bit PCM samples in-place.
@@ -765,6 +866,19 @@ mod tests {
             assert_eq!(inter[2 * i], l[i]);
             assert_eq!(inter[2 * i + 1], r[i]);
         }
+    }
+
+    #[test]
+    fn float_clamps_to_unit_range() {
+        let mut b = Bs2b::new();
+        let mut d = [1.5_f64, 1.5, -1.5, -1.5];
+        b.cross_feed_d(&mut d);
+        assert_eq!(d, [1.0, 1.0, -1.0, -1.0]);
+
+        b.clear();
+        let mut f = [1.5_f32, 1.5, -1.5, -1.5];
+        b.cross_feed_f(&mut f);
+        assert_eq!(f, [1.0, 1.0, -1.0, -1.0]);
     }
 
     #[test]
