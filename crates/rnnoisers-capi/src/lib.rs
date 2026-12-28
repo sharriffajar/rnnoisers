@@ -181,10 +181,11 @@ unsafe fn process_bytes(
     let Some(byte_len) = (n as usize).checked_mul(bytes_per_frame) else {
         return;
     };
-    with_bs2b_mut(bs2bdp, (), |s| {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let state = &mut *bs2bdp;
         let buf = slice::from_raw_parts_mut(sample.cast::<u8>(), byte_len);
-        f(&mut s.inner, buf);
-    });
+        f(&mut state.inner, buf);
+    }));
 }
 
 #[inline]
@@ -200,10 +201,11 @@ unsafe fn process_typed<T>(
     let Some(len) = (n as usize).checked_mul(2) else {
         return;
     };
-    with_bs2b_mut(bs2bdp, (), |s| {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let state = &mut *bs2bdp;
         let buf = slice::from_raw_parts_mut(sample, len);
-        f(&mut s.inner, buf);
-    });
+        f(&mut state.inner, buf);
+    }));
 }
 
 #[no_mangle]

@@ -20,3 +20,7 @@ categories = ["multimedia::audio"]
 
 [workspace.dependencies]
 rnnoisers-core = { path = "crates/rnnoisers-core", version = "0.1.0" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

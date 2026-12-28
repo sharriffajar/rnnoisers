@@ -448,8 +448,8 @@ impl Bs2b {
             hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
             in0 = l;
             in1 = r;
-            frame[0] = clamp_i32(hi0 + lo1, -2_147_483_648.0, 2_147_483_647.0);
-            frame[1] = clamp_i32(hi1 + lo0, -2_147_483_648.0, 2_147_483_647.0);
+            frame[0] = (hi0 + lo1) as i32;
+            frame[1] = (hi1 + lo0) as i32;
         }
 
         self.last_lo = [lo0, lo1];
@@ -596,8 +596,8 @@ impl Bs2b {
             hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
             in0 = l;
             in1 = r;
-            frame[0] = clamp_i32(hi0 + lo1, -32_768.0, 32_767.0) as i16;
-            frame[1] = clamp_i32(hi1 + lo0, -32_768.0, 32_767.0) as i16;
+            frame[0] = (hi0 + lo1) as i16;
+            frame[1] = (hi1 + lo0) as i16;
         }
 
         self.last_lo = [lo0, lo1];
@@ -665,79 +665,76 @@ impl Bs2b {
 
     /// Processes interleaved stereo signed 8-bit PCM samples in-place.
     pub fn cross_feed_s8(&mut self, samples: &mut [i8]) {
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
         for frame in samples.chunks_exact_mut(2) {
-            let (l, r) = self.process_sample(frame[0] as f64, frame[1] as f64);
-            frame[0] = clamp_i32(l, -128.0, 127.0) as i8;
-            frame[1] = clamp_i32(r, -128.0, 127.0) as i8;
+            let l = frame[0] as f64;
+            let r = frame[1] as f64;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            frame[0] = (hi0 + lo1) as i8;
+            frame[1] = (hi1 + lo0) as i8;
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 
     /// Processes interleaved stereo unsigned 8-bit PCM samples in-place.
     pub fn cross_feed_u8(&mut self, samples: &mut [u8]) {
         const BIAS: f64 = 128.0;
+        let (a0_lo, b1_lo, a0_hi, a1_hi, b1_hi) =
+            (self.a0_lo, self.b1_lo, self.a0_hi, self.a1_hi, self.b1_hi);
+        let (mut lo0, mut lo1) = (self.last_lo[0], self.last_lo[1]);
+        let (mut hi0, mut hi1) = (self.last_hi[0], self.last_hi[1]);
+        let (mut in0, mut in1) = (self.last_in[0], self.last_in[1]);
+
         for frame in samples.chunks_exact_mut(2) {
-            let l_in = frame[0] as f64 - BIAS;
-            let r_in = frame[1] as f64 - BIAS;
-            let (l, r) = self.process_sample(l_in, r_in);
-            frame[0] = clamp_u8(l + BIAS);
-            frame[1] = clamp_u8(r + BIAS);
+            let l = frame[0] as f64 - BIAS;
+            let r = frame[1] as f64 - BIAS;
+            lo0 = a0_lo * l + b1_lo * lo0;
+            lo1 = a0_lo * r + b1_lo * lo1;
+            hi0 = a0_hi * l + a1_hi * in0 + b1_hi * hi0;
+            hi1 = a0_hi * r + a1_hi * in1 + b1_hi * hi1;
+            in0 = l;
+            in1 = r;
+            frame[0] = (hi0 + lo1 + BIAS) as u8;
+            frame[1] = (hi1 + lo0 + BIAS) as u8;
         }
+
+        self.last_lo = [lo0, lo1];
+        self.last_hi = [hi0, hi1];
+        self.last_in = [in0, in1];
     }
 }
 
 #[inline]
 fn clamp_i32(v: f64, min: f64, max: f64) -> i32 {
-    if v >= max {
-        max as i32
-    } else if v <= min {
-        min as i32
-    } else {
-        v as i32
-    }
+    (v as i32).clamp(min as i32, max as i32)
 }
 
 #[inline]
 fn clamp_u32(v: f64) -> u32 {
-    if v >= 4_294_967_295.0 {
-        u32::MAX
-    } else if v <= 0.0 {
-        0
-    } else {
-        v as u32
-    }
+    v as u32
 }
 
 #[inline]
 fn clamp_u24(v: f64) -> u32 {
-    if v >= 16_777_215.0 {
-        0x00FF_FFFF
-    } else if v <= 0.0 {
-        0
-    } else {
-        v as u32
-    }
+    (v as u32).min(0x00FF_FFFF)
 }
 
 #[inline]
 fn clamp_u16(v: f64) -> u16 {
-    if v >= 65_535.0 {
-        u16::MAX
-    } else if v <= 0.0 {
-        0
-    } else {
-        v as u16
-    }
-}
-
-#[inline]
-fn clamp_u8(v: f64) -> u8 {
-    if v >= 255.0 {
-        u8::MAX
-    } else if v <= 0.0 {
-        0
-    } else {
-        v as u8
-    }
+    v as u16
 }
 
 #[inline]
